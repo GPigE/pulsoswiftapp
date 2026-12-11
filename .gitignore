@@ -1,0 +1,11 @@
+.DS_Store
+DerivedData/
+build/
+dist/
+*.xcresult
+xcuserdata/
+*.log
+screenshots/
+Pulso.xcodeproj/
+Pulso/Info.plist
+Pulso_entrega.zip

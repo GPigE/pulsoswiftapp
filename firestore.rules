@@ -1,0 +1,22 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId} {
+      allow read, create, update, delete: if
+        request.auth != null && request.auth.uid == userId;
+
+      match /activities/{activityId} {
+        allow read, delete: if
+          request.auth != null && request.auth.uid == userId;
+        allow create, update: if
+          request.auth != null && request.auth.uid == userId
+          && request.resource.data.title is string
+          && request.resource.data.distanceKm is number
+          && request.resource.data.distanceKm > 0
+          && request.resource.data.durationMinutes is number
+          && request.resource.data.durationMinutes > 0
+          && request.resource.data.date is timestamp;
+      }
+    }
+  }
+}

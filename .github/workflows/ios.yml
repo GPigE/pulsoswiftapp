@@ -1,0 +1,123 @@
+name: iOS
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-26]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode
+        run: xcodebuild -version
+
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+
+      - name: Generar proyecto
+        run: xcodegen generate
+
+      - name: Elegir simulador
+        run: |
+          SIM_ID=$(xcrun simctl list devices available -j | python3 .github/scripts/pick_simulator.py)
+          echo "SIM_ID=$SIM_ID" >> "$GITHUB_ENV"
+          xcrun simctl list devices available | grep "$SIM_ID"
+
+      - name: Resolver dependencias
+        run: |
+          xcodebuild -resolvePackageDependencies -project Pulso.xcodeproj -scheme Pulso \
+            -skipPackagePluginValidation -skipMacroValidation
+          cat Pulso.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved | grep -E '"identity"|"version"'
+
+      - name: Compilar
+        run: |
+          xcodebuild build-for-testing -project Pulso.xcodeproj -scheme Pulso \
+            -destination "id=$SIM_ID" -derivedDataPath DerivedData \
+            -skipPackagePluginValidation -skipMacroValidation > build.log 2>&1 && status=0 || status=$?
+          grep -E "error:" build.log | sort -u | head -100 || true
+          grep -E "warning:" build.log | grep "/Pulso/" | sort -u | head -60 || true
+          tail -5 build.log
+          exit $status
+
+      - name: Pruebas de interfaz y capturas
+        if: matrix.runner == 'macos-26'
+        run: |
+          if [ ! -f Pulso/Resources/GoogleService-Info.plist ]; then
+            echo "::warning::Falta Pulso/Resources/GoogleService-Info.plist; se omiten las pruebas."
+            exit 0
+          fi
+          xcodebuild test-without-building -project Pulso.xcodeproj -scheme Pulso \
+            -destination "id=$SIM_ID" -derivedDataPath DerivedData \
+            -resultBundlePath TestResults.xcresult > test.log 2>&1 && status=0 || status=$?
+          grep -E "error:|failed|passed|Test Case" test.log | head -60 || true
+          mkdir -p screenshots
+          xcrun xcresulttool export attachments --path TestResults.xcresult --output-path screenshots || true
+          python3 .github/scripts/rename_attachments.py screenshots || true
+          ls -la screenshots
+          exit $status
+
+      - name: Empaquetar entrega
+        if: always() && matrix.runner == 'macos-26'
+        run: |
+          rm -rf dist && mkdir -p dist/Pulso
+          rsync -a \
+            --exclude '.git/' --exclude '.github/' --exclude 'DerivedData/' --exclude 'dist/' \
+            --exclude '*.log' --exclude 'TestResults.xcresult/' --exclude 'screenshots/' \
+            --exclude 'xcuserdata/' --exclude '.DS_Store' \
+            ./ dist/Pulso/
+          (cd dist && zip -qry ../Pulso_entrega.zip Pulso)
+          unzip -l Pulso_entrega.zip | tail -3
+
+      - name: Subir ZIP
+        if: always() && matrix.runner == 'macos-26'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pulso_entrega
+          path: Pulso_entrega.zip
+          if-no-files-found: ignore
+
+      - name: Subir capturas
+        if: always() && matrix.runner == 'macos-26'
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas
+          path: screenshots/
+          if-no-files-found: ignore
+
+      - name: Verificar ZIP como el profesor
+        if: matrix.runner == 'macos-26'
+        run: |
+          rm -rf "$RUNNER_TEMP/verify" && mkdir -p "$RUNNER_TEMP/verify"
+          unzip -q Pulso_entrega.zip -d "$RUNNER_TEMP/verify"
+          cd "$RUNNER_TEMP/verify/Pulso"
+          xcodebuild -resolvePackageDependencies -project Pulso.xcodeproj -scheme Pulso \
+            -skipPackagePluginValidation -skipMacroValidation
+          xcodebuild build -project Pulso.xcodeproj -scheme Pulso -destination "id=$SIM_ID" \
+            -derivedDataPath "$RUNNER_TEMP/verify-dd" \
+            -skipPackagePluginValidation -skipMacroValidation > "$GITHUB_WORKSPACE/verify.log" 2>&1 && status=0 || status=$?
+          grep -E "error:" "$GITHUB_WORKSPACE/verify.log" | sort -u | head -60 || true
+          tail -3 "$GITHUB_WORKSPACE/verify.log"
+          exit $status
+
+      - name: Subir registros
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: registros-${{ matrix.runner }}
+          path: |
+            build.log
+            test.log
+            verify.log
+          if-no-files-found: ignore
