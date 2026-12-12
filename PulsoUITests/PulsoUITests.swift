@@ -40,8 +40,8 @@ final class PulsoUITests: XCTestCase {
 
         type(testName, into: nameField)
         type(testEmail, into: app.textFields["register.email"])
-        type(testPassword, into: app.secureTextFields["register.password"])
-        type(testPassword, into: app.secureTextFields["register.confirm"])
+        typeSecret(testPassword, identifier: "register.password", app: app)
+        typeSecret(testPassword, identifier: "register.confirm", app: app)
         capture("04_registro")
         app.buttons["register.submit"].tap()
 
@@ -49,11 +49,16 @@ final class PulsoUITests: XCTestCase {
         if !waitForGreeting(greeting, app: app, timeout: 60) {
             logVisibleTexts(app, context: "Después de registrar")
             capture("04b_resultado_registro")
-            app.navigationBars.buttons.element(boundBy: 0).tap()
             let loginEmail = app.textFields["login.email"]
-            XCTAssertTrue(loginEmail.waitForExistence(timeout: 10))
+            let backToLogin = app.buttons["register.login"]
+            if backToLogin.waitForExistence(timeout: 10) {
+                backToLogin.tap()
+            } else {
+                app.navigationBars.buttons.element(boundBy: 0).tap()
+            }
+            XCTAssertTrue(loginEmail.waitForExistence(timeout: 30), "No se pudo volver al inicio de sesión")
             type(testEmail, into: loginEmail)
-            type(testPassword, into: app.secureTextFields["login.password"])
+            typeSecret(testPassword, identifier: "login.password", app: app)
             capture("04c_inicio_sesion_cuenta_prueba")
             app.buttons["login.submit"].tap()
             if !waitForGreeting(greeting, app: app, timeout: 60) {
@@ -105,6 +110,13 @@ final class PulsoUITests: XCTestCase {
             field.tap()
         }
         field.typeText(text)
+    }
+
+    private func typeSecret(_ text: String, identifier: String, app: XCUIApplication) {
+        let toggle = app.buttons["\(identifier).toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10), "No existe el botón para mostrar \(identifier)")
+        toggle.tap()
+        type(text, into: app.textFields[identifier])
     }
 
     private func hasKeyboardFocus(_ field: XCUIElement) -> Bool {

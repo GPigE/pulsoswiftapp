@@ -61,6 +61,13 @@ struct RegisterView: View {
                     .onSubmit(submit)
                 }
                 .padding(.bottom, 24)
+                .onChange(of: name) { nameError = nil }
+                .onChange(of: email) { emailError = nil }
+                .onChange(of: password) {
+                    passwordError = nil
+                    confirmationError = nil
+                }
+                .onChange(of: confirmation) { confirmationError = nil }
 
                 PrimaryButton(title: "Crear cuenta", isLoading: isLoading, identifier: "register.submit", action: submit)
 
@@ -69,6 +76,7 @@ struct RegisterView: View {
                         .foregroundStyle(Color.pulsoMuted)
                     Button("Inicia sesión") { dismiss() }
                         .fontWeight(.heavy)
+                        .accessibilityIdentifier("register.login")
                 }
                 .font(.subheadline)
                 .frame(maxWidth: .infinity)

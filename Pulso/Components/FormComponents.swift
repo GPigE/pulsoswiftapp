@@ -72,6 +72,7 @@ struct PulsoSecureField: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(revealed ? "Ocultar contraseña" : "Mostrar contraseña")
+                .accessibilityIdentifier(identifier.isEmpty ? "" : "\(identifier).toggle")
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 54)

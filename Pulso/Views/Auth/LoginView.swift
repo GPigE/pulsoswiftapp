@@ -45,6 +45,8 @@ struct LoginView: View {
                     .submitLabel(.go)
                     .onSubmit(submit)
                 }
+                .onChange(of: email) { emailError = nil }
+                .onChange(of: password) { passwordError = nil }
 
                 HStack {
                     Spacer()
