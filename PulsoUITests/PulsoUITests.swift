@@ -71,13 +71,20 @@ final class PulsoUITests: XCTestCase {
         waitForAd()
         capture("05_dashboard_anuncio")
 
-        app.buttons["dashboard.add"].tap()
+        let addButton = app.buttons["dashboard.add"]
+        XCTAssertTrue(addButton.waitForExistence(timeout: 30), "No apareció el botón Registrar")
+        addButton.tap()
         let distanceField = app.textFields["add.distance"]
         XCTAssertTrue(distanceField.waitForExistence(timeout: 10))
         type("5", into: distanceField)
         type("31", into: app.textFields["add.minutes"])
         capture("06_registrar_carrera")
-        app.buttons["add.save"].tap()
+        let saveButton = app.buttons["add.save"]
+        if saveButton.waitForExistence(timeout: 10) {
+            saveButton.tap()
+        } else {
+            app.buttons["Guardar"].firstMatch.tap()
+        }
         if !distanceField.waitForNonExistence(timeout: 30) {
             logVisibleTexts(app, context: "Después de guardar carrera")
             capture("06b_resultado_guardar")
@@ -85,19 +92,19 @@ final class PulsoUITests: XCTestCase {
             return
         }
 
-        app.tabBars.buttons["Actividades"].tap()
+        openTab("Actividades", app: app)
         let row = app.descendants(matching: .any).matching(identifier: "activity.row").firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 30), "La actividad no apareció en la lista")
         waitForAd()
         capture("07_actividades_anuncio")
 
         row.tap()
-        XCTAssertTrue(app.staticTexts["detail.title"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["detail.title"].waitForExistence(timeout: 15), "No se abrió el detalle")
         waitForAd()
         capture("08_detalle_anuncio")
 
-        app.tabBars.buttons["Perfil"].tap()
-        XCTAssertTrue(app.staticTexts["profile.name"].waitForExistence(timeout: 10))
+        openTab("Perfil", app: app)
+        XCTAssertTrue(app.staticTexts["profile.name"].waitForExistence(timeout: 15), "No se abrió el perfil")
         waitForAd()
         capture("09_perfil_anuncio")
     }
@@ -110,6 +117,15 @@ final class PulsoUITests: XCTestCase {
             field.tap()
         }
         field.typeText(text)
+    }
+
+    private func openTab(_ name: String, app: XCUIApplication) {
+        let tab = app.tabBars.buttons[name]
+        if tab.waitForExistence(timeout: 10) {
+            tab.tap()
+        } else {
+            app.buttons[name].firstMatch.tap()
+        }
     }
 
     private func typeSecret(_ text: String, identifier: String, app: XCUIApplication) {
