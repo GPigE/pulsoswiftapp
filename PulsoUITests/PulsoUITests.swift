@@ -4,9 +4,17 @@ final class PulsoUITests: XCTestCase {
     private let testName = "Profesor Prueba"
     private let testEmail = "prueba.pulso@example.com"
     private let testPassword = "Pulso2026"
+    private let dismissTitles = ["Not Now", "Not now", "Ahora no", "No ahora", "Never for This App", "Nunca para esta app", "Cancel", "Cancelar", "OK", "Aceptar"]
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+        addUIInterruptionMonitor(withDescription: "Avisos del sistema") { [dismissTitles] alert in
+            for title in dismissTitles where alert.buttons[title].exists {
+                alert.buttons[title].tap()
+                return true
+            }
+            return false
+        }
     }
 
     func testRecorridoCompletoConAnuncios() throws {
@@ -30,32 +38,30 @@ final class PulsoUITests: XCTestCase {
         app.buttons["register.submit"].tap()
         capture("03_registro_validaciones")
 
-        nameField.tap()
-        nameField.typeText(testName)
-        let emailField = app.textFields["register.email"]
-        emailField.tap()
-        emailField.typeText(testEmail)
-        let passwordField = app.secureTextFields["register.password"]
-        passwordField.tap()
-        passwordField.typeText(testPassword)
-        let confirmField = app.secureTextFields["register.confirm"]
-        confirmField.tap()
-        confirmField.typeText(testPassword)
+        type(testName, into: nameField)
+        type(testEmail, into: app.textFields["register.email"])
+        type(testPassword, into: app.secureTextFields["register.password"])
+        type(testPassword, into: app.secureTextFields["register.confirm"])
         capture("04_registro")
-        confirmField.typeText("\n")
+        app.buttons["register.submit"].tap()
 
         let greeting = app.staticTexts["dashboard.greeting"]
-        if !greeting.waitForExistence(timeout: 45) {
-            capture("04b_registro_correo_duplicado")
+        if !waitForGreeting(greeting, app: app, timeout: 60) {
+            logVisibleTexts(app, context: "Después de registrar")
+            capture("04b_resultado_registro")
             app.navigationBars.buttons.element(boundBy: 0).tap()
             let loginEmail = app.textFields["login.email"]
             XCTAssertTrue(loginEmail.waitForExistence(timeout: 10))
-            loginEmail.tap()
-            loginEmail.typeText(testEmail)
-            let loginPassword = app.secureTextFields["login.password"]
-            loginPassword.tap()
-            loginPassword.typeText(testPassword + "\n")
-            XCTAssertTrue(greeting.waitForExistence(timeout: 45), "No se pudo iniciar sesión con la cuenta de prueba")
+            type(testEmail, into: loginEmail)
+            type(testPassword, into: app.secureTextFields["login.password"])
+            capture("04c_inicio_sesion_cuenta_prueba")
+            app.buttons["login.submit"].tap()
+            if !waitForGreeting(greeting, app: app, timeout: 60) {
+                logVisibleTexts(app, context: "Después de iniciar sesión")
+                capture("04d_resultado_inicio_sesion")
+                XCTFail("No se pudo entrar al Dashboard con la cuenta de prueba")
+                return
+            }
         }
         waitForAd()
         capture("05_dashboard_anuncio")
@@ -63,14 +69,16 @@ final class PulsoUITests: XCTestCase {
         app.buttons["dashboard.add"].tap()
         let distanceField = app.textFields["add.distance"]
         XCTAssertTrue(distanceField.waitForExistence(timeout: 10))
-        distanceField.tap()
-        distanceField.typeText("5")
-        let minutesField = app.textFields["add.minutes"]
-        minutesField.tap()
-        minutesField.typeText("31")
+        type("5", into: distanceField)
+        type("31", into: app.textFields["add.minutes"])
         capture("06_registrar_carrera")
         app.buttons["add.save"].tap()
-        XCTAssertTrue(distanceField.waitForNonExistence(timeout: 30), "No se cerró el formulario al guardar")
+        if !distanceField.waitForNonExistence(timeout: 30) {
+            logVisibleTexts(app, context: "Después de guardar carrera")
+            capture("06b_resultado_guardar")
+            XCTFail("No se cerró el formulario al guardar")
+            return
+        }
 
         app.tabBars.buttons["Actividades"].tap()
         let row = app.descendants(matching: .any).matching(identifier: "activity.row").firstMatch
@@ -87,6 +95,51 @@ final class PulsoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["profile.name"].waitForExistence(timeout: 10))
         waitForAd()
         capture("09_perfil_anuncio")
+    }
+
+    private func type(_ text: String, into field: XCUIElement) {
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "No existe el campo \(field.identifier)")
+        field.tap()
+        if !hasKeyboardFocus(field) {
+            dismissSystemPrompts()
+            field.tap()
+        }
+        field.typeText(text)
+    }
+
+    private func hasKeyboardFocus(_ field: XCUIElement) -> Bool {
+        (field.value(forKey: "hasKeyboardFocus") as? Bool) ?? false
+    }
+
+    private func waitForGreeting(_ greeting: XCUIElement, app: XCUIApplication, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if greeting.waitForExistence(timeout: 5) { return true }
+            dismissSystemPrompts()
+        }
+        return greeting.exists
+    }
+
+    private func dismissSystemPrompts() {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for title in dismissTitles {
+            let button = springboard.buttons[title]
+            if button.exists {
+                print("Cerrando aviso del sistema: \(title)")
+                button.tap()
+                return
+            }
+        }
+    }
+
+    private func logVisibleTexts(_ app: XCUIApplication, context: String) {
+        let labels = app.staticTexts.allElementsBoundByIndex.map(\.label).filter { !$0.isEmpty }
+        print("[\(context)] Textos en pantalla: \(labels.joined(separator: " | "))")
+        let springboardLabels = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            .alerts.allElementsBoundByIndex.map(\.label)
+        if !springboardLabels.isEmpty {
+            print("[\(context)] Alertas del sistema: \(springboardLabels.joined(separator: " | "))")
+        }
     }
 
     private func waitForAd() {

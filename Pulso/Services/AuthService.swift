@@ -37,18 +37,20 @@ final class AuthService: ObservableObject {
         let change = firebaseUser.createProfileChangeRequest()
         change.displayName = cleanName
         do {
-            try await change.commitChanges()
+            try await withTimeout(seconds: 10) { try await change.commitChanges() }
         } catch {
             print("No se pudo guardar el nombre en Authentication: \(error.localizedDescription)")
         }
 
+        let ref = profileRef(firebaseUser.uid)
+        let profile: [String: Any] = [
+            "uid": firebaseUser.uid,
+            "name": cleanName,
+            "email": firebaseUser.email ?? cleanEmail,
+            "createdAt": FieldValue.serverTimestamp()
+        ]
         do {
-            try await profileRef(firebaseUser.uid).setData([
-                "uid": firebaseUser.uid,
-                "name": cleanName,
-                "email": firebaseUser.email ?? cleanEmail,
-                "createdAt": FieldValue.serverTimestamp()
-            ])
+            try await writeAllowingQueue { try await ref.setData(profile) }
         } catch {
             print("No se pudo guardar el perfil: \(error.localizedDescription)")
             try? auth.signOut()
@@ -91,15 +93,16 @@ final class AuthService: ObservableObject {
     func updateName(_ name: String) async throws {
         guard let current = user else { return }
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ref = profileRef(current.uid)
         do {
-            try await profileRef(current.uid).setData(["name": cleanName], merge: true)
+            try await writeAllowingQueue { try await ref.setData(["name": cleanName], merge: true) }
         } catch {
             throw AuthFailure(message: "No se pudo guardar el nombre. Intenta de nuevo.")
         }
         if let firebaseUser = auth.currentUser {
             let change = firebaseUser.createProfileChangeRequest()
             change.displayName = cleanName
-            try? await change.commitChanges()
+            try? await withTimeout(seconds: 10) { try await change.commitChanges() }
         }
         user = AppUser(uid: current.uid, name: cleanName, email: current.email, createdAt: current.createdAt)
     }
@@ -133,7 +136,7 @@ final class AuthService: ObservableObject {
     private func resolveProfile(for firebaseUser: User) async -> AppUser {
         let ref = profileRef(firebaseUser.uid)
         do {
-            let snapshot = try await ref.getDocument()
+            let snapshot = try await withTimeout(seconds: 12) { try await ref.getDocument() }
             if let data = snapshot.data() {
                 let storedName = (data["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 return AppUser(
@@ -144,12 +147,13 @@ final class AuthService: ObservableObject {
                 )
             }
             let name = fallbackName(for: firebaseUser)
-            try await ref.setData([
+            let profile: [String: Any] = [
                 "uid": firebaseUser.uid,
                 "name": name,
                 "email": firebaseUser.email ?? "",
                 "createdAt": FieldValue.serverTimestamp()
-            ])
+            ]
+            try await writeAllowingQueue { try await ref.setData(profile) }
             return AppUser(uid: firebaseUser.uid, name: name, email: firebaseUser.email ?? "", createdAt: Date())
         } catch {
             print("No se pudo leer o crear el perfil: \(error.localizedDescription)")

@@ -35,14 +35,16 @@ final class ActivityStore: ObservableObject {
 
     func add(title: String, distanceKm: Double, durationMinutes: Int, date: Date) async throws {
         guard let uid else { throw ActivityError.notSignedIn }
+        let ref = collection(uid).document()
+        let data: [String: Any] = [
+            "title": title,
+            "distanceKm": distanceKm,
+            "durationMinutes": durationMinutes,
+            "date": Timestamp(date: date),
+            "createdAt": FieldValue.serverTimestamp()
+        ]
         do {
-            try await collection(uid).document().setData([
-                "title": title,
-                "distanceKm": distanceKm,
-                "durationMinutes": durationMinutes,
-                "date": Timestamp(date: date),
-                "createdAt": FieldValue.serverTimestamp()
-            ])
+            try await writeAllowingQueue { try await ref.setData(data) }
         } catch {
             print("No se pudo guardar la actividad: \(error.localizedDescription)")
             throw ActivityError.saveFailed
@@ -51,8 +53,9 @@ final class ActivityStore: ObservableObject {
 
     func delete(_ activity: Activity) async throws {
         guard let uid else { throw ActivityError.notSignedIn }
+        let ref = collection(uid).document(activity.id)
         do {
-            try await collection(uid).document(activity.id).delete()
+            try await writeAllowingQueue { try await ref.delete() }
         } catch {
             print("No se pudo eliminar la actividad: \(error.localizedDescription)")
             throw ActivityError.deleteFailed

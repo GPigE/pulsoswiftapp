@@ -32,7 +32,7 @@ struct LoginView: View {
                         text: $email,
                         error: emailError,
                         keyboard: .emailAddress,
-                        contentType: .username,
+                        contentType: .emailAddress,
                         identifier: "login.email"
                     )
                     .submitLabel(.next)
@@ -40,7 +40,6 @@ struct LoginView: View {
                         title: "Contraseña",
                         text: $password,
                         error: passwordError,
-                        contentType: .password,
                         identifier: "login.password"
                     )
                     .submitLabel(.go)

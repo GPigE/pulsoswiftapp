@@ -25,8 +25,19 @@ def walk(node):
 
 for item in walk(manifest):
     source = os.path.join(folder, item["exportedFileName"])
+    if not os.path.exists(source):
+        continue
+    extension = os.path.splitext(item["exportedFileName"])[1].lower()
+    if extension not in (".png", ".jpg", ".jpeg", ".heic"):
+        os.remove(source)
+        continue
     suggested = item.get("suggestedHumanReadableName") or item["exportedFileName"]
     base = re.sub(r"_\d+_[0-9A-Fa-f-]{36}", "", os.path.splitext(suggested)[0])
-    target = os.path.join(folder, base + os.path.splitext(item["exportedFileName"])[1])
-    if os.path.exists(source) and not os.path.exists(target):
+    base = re.sub(r'[\\/:*?"<>|\r\n]+', "_", base).strip(" ._") or "captura"
+    target = os.path.join(folder, base + extension)
+    if not os.path.exists(target):
         os.rename(source, target)
+
+for name in os.listdir(folder):
+    if re.search(r'[\\:*?"<>|\r\n]', name):
+        os.remove(os.path.join(folder, name))
